@@ -1,0 +1,1658 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <!-- iPadOS Safari 全螢幕 PWA 設定 -->
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="雅集看板" />
+  <title>宋韻雅集・iPad 互動生活看板</title>
+  
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  
+  <!-- Google Fonts: 古典襯線體與現代無襯線體 -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&family=Noto+Serif+TC:wght@500;700;900&display=swap" rel="stylesheet">
+
+  <style>
+    /* 基礎字體與防誤觸設定 */
+    :root {
+      --font-serif: 'Noto Serif TC', serif;
+      --font-sans: 'Noto Sans TC', -apple-system, BlinkMacSystemFont, sans-serif;
+      --soft-ink: #2c3539;
+      --soft-slate: #4f6367;
+      --soft-sage: #7a9e9f;
+      --soft-blush: #d8a7a7;
+      --paper-glass: rgba(252, 251, 247, 0.72);
+      --paper-border: rgba(255, 255, 255, 0.65);
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: var(--font-sans);
+      color: var(--soft-ink);
+      background-color: #e8eceb;
+    }
+
+    .font-serif-tc {
+      font-family: var(--font-serif);
+    }
+
+    /* 宣紙玻璃擬態面板 */
+    .glass-panel {
+      background: var(--paper-glass);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid var(--paper-border);
+      box-shadow: 0 8px 32px rgba(44, 53, 57, 0.08);
+    }
+
+    .glass-card {
+      background: rgba(255, 255, 255, 0.58);
+      border: 1px solid rgba(255, 255, 255, 0.75);
+      box-shadow: 0 4px 16px rgba(44, 53, 57, 0.04);
+      transition: all 0.25s cubic-bezier(0.25, 0.8, 0.25, 1);
+    }
+
+    .glass-card:active {
+      transform: scale(0.985);
+    }
+
+    /* 自訂捲軸（低調雅緻） */
+    .custom-scroll::-webkit-scrollbar {
+      width: 5px;
+      height: 5px;
+    }
+    .custom-scroll::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    .custom-scroll::-webkit-scrollbar-thumb {
+      background: rgba(122, 158, 159, 0.35);
+      border-radius: 999px;
+    }
+
+    /* 手寫畫布防捲動與 Apple Pencil 優化 */
+    #drawingCanvas {
+      touch-action: none;
+      cursor: crosshair;
+    }
+
+    /* 計時器時間到閃爍動畫 */
+    @keyframes gentlePulse {
+      0%, 100% {
+        box-shadow: 0 0 0 0 rgba(216, 122, 122, 0.5);
+        background-color: rgba(255, 240, 240, 0.92);
+      }
+      50% {
+        box-shadow: 0 0 0 10px rgba(216, 122, 122, 0);
+        background-color: rgba(252, 224, 224, 0.95);
+      }
+    }
+    .timer-ringing {
+      animation: gentlePulse 1.4s infinite;
+      border-color: #d97777 !important;
+    }
+
+    /* 夜間模式文字色彩適應 */
+    body.night-theme {
+      color: #eef2f3;
+    }
+    body.night-theme .glass-panel {
+      background: rgba(24, 34, 42, 0.68);
+      border-color: rgba(255, 255, 255, 0.14);
+      box-shadow: 0 8px 32px rgba(0, 0, 0, 0.35);
+    }
+    body.night-theme .glass-card {
+      background: rgba(36, 49, 58, 0.62);
+      border-color: rgba(255, 255, 255, 0.12);
+    }
+    body.night-theme .text-ink-main {
+      color: #f0f4f5 !important;
+    }
+    body.night-theme .text-ink-sub {
+      color: #b4c5c9 !important;
+    }
+    body.night-theme input, body.night-theme textarea, body.night-theme select {
+      background: rgba(20, 28, 34, 0.7) !important;
+      color: #f0f4f5 !important;
+      border-color: rgba(255, 255, 255, 0.2) !important;
+    }
+
+    /* 純淨全螢幕時鐘模式轉場 */
+    #leftColumn {
+      transition: all 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    #rightColumn {
+      transition: opacity 0.4s ease, transform 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    body.pure-clock-mode #rightColumn {
+      opacity: 0;
+      pointer-events: none;
+      transform: translateX(40px);
+      width: 0 !important;
+      padding: 0 !important;
+      margin: 0 !important;
+      overflow: hidden;
+    }
+    body.pure-clock-mode #leftColumn {
+      width: 100% !important;
+      max-width: 720px;
+      margin: 0 auto;
+    }
+    body.pure-clock-mode #clockDigits {
+      font-size: 6.75rem;
+    }
+  </style>
+</head>
+<body class="relative select-none">
+
+  <!-- 底層全螢幕宋韻青綠山水動態 Canvas -->
+  <canvas id="bgCanvas" class="fixed inset-0 w-full h-full z-0 pointer-events-none"></canvas>
+
+  <!-- 純淨模式退出提示浮標 -->
+  <div id="pureModeHint" class="fixed bottom-5 left-1/2 -translate-x-1/2 z-40 px-5 py-2 rounded-full glass-panel text-sm text-ink-sub opacity-0 pointer-events-none transition-opacity duration-500">
+    輕觸螢幕任意處恢復雙欄互動模式
+  </div>
+
+  <!-- 主容器：針對 iPad 4:3 橫向最佳化 (1024x768 比例) -->
+  <main id="appContainer" class="relative z-10 w-full h-full flex flex-row gap-4 p-4 md:p-5 overflow-hidden">
+
+    <!-- ==================== 左側：美學時鐘與即時資訊區 (約 38%) ==================== -->
+    <section id="leftColumn" class="w-[38%] h-full flex flex-col justify-between gap-3.5 shrink-0">
+      
+      <!-- 1. 大型美學時鐘與農曆節氣卡 -->
+      <div class="glass-panel rounded-3xl p-5 flex-1 flex flex-col justify-between relative overflow-hidden">
+        <!-- 頂部狀態與音效控制 -->
+        <div class="flex items-center justify-between">
+          <span id="timePeriodBadge" class="px-3 py-1 rounded-full text-xs font-medium tracking-wider bg-[#7a9e9f]/20 text-[#3c5a5c] text-ink-main">
+            晨光清朗
+          </span>
+          <div class="flex items-center gap-2">
+            <button id="themeCycleBtn" title="切換日夜意境色溫" class="w-9 h-9 rounded-full glass-card flex items-center justify-center text-ink-main hover:opacity-80 active:scale-95">
+              <span id="themeIcon">🌤️</span>
+            </button>
+            <button id="soundToggleBtn" title="開啟或靜音提示音效" class="w-9 h-9 rounded-full glass-card flex items-center justify-center text-ink-main hover:opacity-80 active:scale-95">
+              <span id="soundIcon">🔔</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- 中央超大時鐘與秒數微動圓環 -->
+        <div class="my-auto flex flex-col items-center justify-center py-2">
+          <div class="relative flex items-baseline justify-center">
+            <div id="clockDigits" class="font-serif-tc font-bold text-[4.6rem] lg:text-[5.2rem] leading-none tracking-tight text-ink-main transition-all duration-300">
+              10:57
+            </div>
+            <!-- 精緻秒數進度小環 -->
+            <div class="ml-2.5 flex flex-col items-center">
+              <svg class="w-9 h-9 -rotate-90" viewBox="0 0 36 36">
+                <circle cx="18" cy="18" r="15" fill="none" stroke="rgba(122,158,159,0.22)" stroke-width="2.5"></circle>
+                <circle id="secondRing" cx="18" cy="18" r="15" fill="none" stroke="#7a9e9f" stroke-width="2.5" stroke-linecap="round" stroke-dasharray="94.25" stroke-dashoffset="45"></circle>
+              </svg>
+              <span id="secondText" class="text-[11px] font-medium text-ink-sub -mt-6">30</span>
+            </div>
+          </div>
+
+          <!-- 西曆日期、星期與農曆節氣 -->
+          <div class="mt-4 text-center">
+            <div id="gregorianDate" class="text-lg font-medium tracking-wide text-ink-main">
+              2027年1月1日 星期五
+            </div>
+            <div id="lunarInfo" class="mt-1 text-sm font-serif-tc text-[#526e70] text-ink-sub tracking-widest">
+              丙午年 十一月廿四 ・ 冬至後
+            </div>
+          </div>
+        </div>
+
+        <!-- 底部每日雅句 / 生活小箋（點擊切換） -->
+        <div id="quoteBox" class="glass-card rounded-2xl p-3.5 cursor-pointer relative group" title="點擊切換下一則雅句">
+          <div class="flex items-start justify-between gap-2">
+            <p id="dailyQuoteText" class="font-serif-tc text-[15px] leading-relaxed text-ink-main">
+              「山光悅鳥性，潭影空人心。」
+            </p>
+            <span class="text-xs text-ink-sub opacity-60 shrink-0 mt-1">↻ 換一則</span>
+          </div>
+          <div id="dailyQuoteAuthor" class="mt-1 text-right text-xs text-ink-sub font-serif-tc">
+            —— 唐・常建
+          </div>
+        </div>
+      </div>
+
+      <!-- 2. 高雄即時天氣與專屬行程倒數卡 -->
+      <div class="grid grid-cols-2 gap-3.5 shrink-0 h-[148px]">
+        
+        <!-- 高雄即時天氣 -->
+        <div id="weatherCard" class="glass-panel rounded-3xl p-4 flex flex-col justify-between cursor-pointer" title="點擊更新高雄即時天氣">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-medium tracking-wider text-ink-sub flex items-center gap-1">
+              <span>📍</span> 高雄即時
+            </span>
+            <span id="weatherIcon" class="text-2xl">⛅</span>
+          </div>
+          <div>
+            <div class="flex items-baseline gap-1.5">
+              <span id="weatherTemp" class="text-3xl font-bold text-ink-main">22°</span>
+              <span id="weatherDesc" class="text-sm font-medium text-ink-sub">晴時多雲</span>
+            </div>
+            <div id="weatherFeels" class="text-xs text-ink-sub mt-1">
+              體感 23° ・ 濕度 65%
+            </div>
+          </div>
+        </div>
+
+        <!-- 專屬行程倒數卡（支援點擊編輯） -->
+        <div id="countdownCard" class="glass-panel rounded-3xl p-4 flex flex-col justify-between cursor-pointer relative overflow-hidden" title="點擊編輯倒數目標">
+          <div class="flex items-center justify-between">
+            <span id="countdownTitle" class="text-xs font-medium text-[#8b5e5e] text-ink-main truncate max-w-[115px]">
+              關西親子之旅
+            </span>
+            <span class="text-xs text-ink-sub">✎</span>
+          </div>
+          <div class="my-auto flex items-baseline gap-1">
+            <span class="text-xs text-ink-sub">還有</span>
+            <span id="countdownDays" class="font-serif-tc text-4xl font-bold text-[#4a6b6d] text-ink-main">16</span>
+            <span class="text-xs text-ink-sub">天</span>
+          </div>
+          <div id="countdownTargetDate" class="text-[11px] text-ink-sub truncate">
+            目標：2027/01/17
+          </div>
+        </div>
+
+      </div>
+    </section>
+
+    <!-- ==================== 右側：多功能互動面板 (約 62%) ==================== -->
+    <section id="rightColumn" class="w-[62%] h-full flex flex-col gap-3.5">
+      
+      <!-- 頂部導覽切換列 -->
+      <header class="glass-panel rounded-3xl p-2 flex items-center justify-between gap-2 shrink-0">
+        <div class="flex items-center gap-1.5 flex-1">
+          <button data-tab="family" class="tab-btn active-tab flex-1 py-2.5 px-3 rounded-2xl text-sm font-bold flex items-center justify-center gap-2 transition-all bg-[#5c7c7e] text-white shadow-sm">
+            <span>🏡</span> 家庭互動面板
+          </button>
+          <button data-tab="kitchen" class="tab-btn flex-1 py-2.5 px-3 rounded-2xl text-sm font-medium flex items-center justify-center gap-2 transition-all text-ink-main hover:bg-white/40">
+            <span>🍳</span> 廚房料理管家
+          </button>
+          <button id="pureClockBtn" class="py-2.5 px-4 rounded-2xl text-sm font-medium flex items-center justify-center gap-1.5 transition-all text-ink-main hover:bg-white/40 shrink-0" title="切換為全螢幕純淨水墨時鐘">
+            <span>🖼️</span> 純淨時鐘
+          </button>
+        </div>
+      </header>
+
+      <!-- 分頁一：家庭互動面板（每日任務勾選 + Apple Pencil 手寫便條） -->
+      <div id="tab-family" class="tab-content flex-1 min-h-0 grid grid-cols-12 gap-3.5">
+        
+        <!-- 左半欄：親子每日任務勾選板 (5/12) -->
+        <div class="col-span-5 glass-panel rounded-3xl p-4 flex flex-col min-h-0">
+          <div class="flex items-center justify-between mb-2">
+            <div>
+              <h2 class="font-serif-tc font-bold text-base text-ink-main">今日生活任務</h2>
+              <p id="taskProgressText" class="text-xs text-ink-sub">已完成 0 / 4 項</p>
+            </div>
+            <button id="resetTasksBtn" class="px-2.5 py-1.5 rounded-xl text-xs glass-card text-ink-sub hover:text-ink-main">
+              重置
+            </button>
+          </div>
+
+          <!-- 進度條 -->
+          <div class="w-full h-2 bg-[#7a9e9f]/20 rounded-full overflow-hidden mb-3 shrink-0">
+            <div id="taskProgressBar" class="h-full bg-gradient-to-r from-[#7a9e9f] to-[#9ab8a8] rounded-full transition-all duration-500" style="width: 0%;"></div>
+          </div>
+
+          <!-- 任務清單捲動區 -->
+          <div id="taskListContainer" class="flex-1 overflow-y-auto custom-scroll space-y-2 pr-1">
+            <!-- JS 動態生成 -->
+          </div>
+
+          <!-- 新增任務輸入框 -->
+          <form id="addTaskForm" class="mt-3 pt-2 border-t border-white/40 flex gap-1.5 shrink-0">
+            <input id="newTaskInput" type="text" placeholder="新增今日小任務..." class="flex-1 min-w-0 px-3 py-2 rounded-xl text-sm bg-white/75 border border-white/80 focus:outline-none focus:ring-2 focus:ring-[#7a9e9f]" />
+            <button type="submit" class="px-3.5 py-2 rounded-xl bg-[#5c7c7e] text-white text-sm font-bold shrink-0 active:scale-95">
+              ＋
+            </button>
+          </form>
+        </div>
+
+        <!-- 右半欄：手寫便條與塗鴉留言板 (7/12) -->
+        <div class="col-span-7 glass-panel rounded-3xl p-4 flex flex-col min-h-0">
+          <div class="flex items-center justify-between mb-2.5 shrink-0">
+            <div>
+              <h2 class="font-serif-tc font-bold text-base text-ink-main">墨韻手寫留言板</h2>
+              <p class="text-[11px] text-ink-sub">支援手指與 Apple Pencil 書寫・自動儲存</p>
+            </div>
+            
+            <!-- 筆刷工具列 -->
+            <div class="flex items-center gap-1.5">
+              <!-- 4 種柔和墨色 -->
+              <button data-color="#2c3539" class="color-btn w-7 h-7 rounded-full border-2 border-white shadow-sm ring-2 ring-[#5c7c7e]" style="background:#2c3539;" title="水墨黑"></button>
+              <button data-color="#3a6073" class="color-btn w-7 h-7 rounded-full border-2 border-white shadow-sm" style="background:#3a6073;" title="靛青藍"></button>
+              <button data-color="#b85d5d" class="color-btn w-7 h-7 rounded-full border-2 border-white shadow-sm" style="background:#b85d5d;" title="硃砂紅"></button>
+              <button data-color="#4e7a63" class="color-btn w-7 h-7 rounded-full border-2 border-white shadow-sm" style="background:#4e7a63;" title="松煙綠"></button>
+              
+              <div class="h-5 w-[1px] bg-gray-400/30 mx-0.5"></div>
+              
+              <!-- 筆刷粗細 / 橡皮擦 / 清空 -->
+              <button id="brushSizeBtn" class="px-2.5 py-1 rounded-xl glass-card text-xs font-medium text-ink-main" title="切換筆畫粗細">
+                中鋒
+              </button>
+              <button id="eraserBtn" class="px-2.5 py-1 rounded-xl glass-card text-xs font-medium text-ink-main" title="橡皮擦">
+                擦拭
+              </button>
+              <button id="clearCanvasBtn" class="px-2.5 py-1 rounded-xl glass-card text-xs font-medium text-[#b85d5d]" title="清空畫布">
+                清空
+              </button>
+            </div>
+          </div>
+
+          <!-- 宣紙手寫畫布容器 -->
+          <div id="canvasWrapper" class="flex-1 w-full rounded-2xl bg-[#fcfaf2]/90 border border-[#dcd7c9] relative overflow-hidden shadow-inner">
+            <!-- 淡雅宣紙格線裝飾 -->
+            <div class="absolute inset-0 pointer-events-none opacity-25" style="background-image: radial-gradient(#8a9a9b 1px, transparent 1px); background-size: 24px 24px;"></div>
+            <canvas id="drawingCanvas" class="w-full h-full block"></canvas>
+          </div>
+        </div>
+
+      </div>
+
+      <!-- 分頁二：廚房與料理管家（多組計時器 + 常備食譜與採買清單） -->
+      <div id="tab-kitchen" class="tab-content hidden flex-1 min-h-0 flex-col gap-3.5">
+        
+        <!-- 上半部：多組料理倒數計時器（最多 4 組同時運行） -->
+        <div class="glass-panel rounded-3xl p-4 shrink-0">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <div class="flex items-center gap-2">
+              <h2 class="font-serif-tc font-bold text-base text-ink-main">料理多工計時器</h2>
+              <span class="text-xs text-ink-sub">（最多同時 4 組）</span>
+            </div>
+            <!-- 一鍵快速預設按鈕 -->
+            <div class="flex flex-wrap items-center gap-1.5">
+              <button data-preset-name="手沖泡茶" data-preset-min="3" class="preset-timer-btn px-2.5 py-1.5 rounded-xl glass-card text-xs font-medium text-ink-main hover:bg-white">
+                🍵 泡茶 3分
+              </button>
+              <button data-preset-name="水煮蛋" data-preset-min="8" class="preset-timer-btn px-2.5 py-1.5 rounded-xl glass-card text-xs font-medium text-ink-main hover:bg-white">
+                🥚 水煮蛋 8分
+              </button>
+              <button data-preset-name="氣炸鍋料理" data-preset-min="15" class="preset-timer-btn px-2.5 py-1.5 rounded-xl glass-card text-xs font-medium text-ink-main hover:bg-white">
+                ♨️ 氣炸 15分
+              </button>
+              <button data-preset-name="小美慢燉湯" data-preset-min="30" class="preset-timer-btn px-2.5 py-1.5 rounded-xl glass-card text-xs font-medium text-ink-main hover:bg-white">
+                🍲 燉湯 30分
+              </button>
+              <button id="openCustomTimerBtn" class="px-3 py-1.5 rounded-xl bg-[#5c7c7e] text-white text-xs font-bold shadow-sm active:scale-95">
+                ＋ 自訂
+              </button>
+            </div>
+          </div>
+
+          <!-- 運行中的計時器卡片網格 -->
+          <div id="activeTimersGrid" class="grid grid-cols-2 lg:grid-cols-4 gap-2.5 min-h-[96px]">
+            <!-- JS 動態生成計時器卡片 -->
+          </div>
+        </div>
+
+        <!-- 下半部：左邊常備食譜小卡 + 右邊廚房採買補貨清單 -->
+        <div class="flex-1 min-h-0 grid grid-cols-12 gap-3.5">
+          
+          <!-- 常備安心食譜小抄 (7/12) -->
+          <div class="col-span-7 glass-panel rounded-3xl p-4 flex flex-col min-h-0">
+            <div class="flex items-center justify-between mb-2.5 shrink-0">
+              <div>
+                <h2 class="font-serif-tc font-bold text-base text-ink-main">家庭常備食譜小抄</h2>
+                <p class="text-[11px] text-ink-sub">清鮮原味・日常快速上桌筆記</p>
+              </div>
+              <button id="openAddRecipeBtn" class="px-3 py-1.5 rounded-xl glass-card text-xs font-bold text-[#4a6b6d] text-ink-main">
+                ＋ 記一筆
+              </button>
+            </div>
+            <div id="recipeListContainer" class="flex-1 overflow-y-auto custom-scroll space-y-2.5 pr-1">
+              <!-- JS 動態生成 -->
+            </div>
+          </div>
+
+          <!-- 廚房採買補貨清單 (5/12) -->
+          <div class="col-span-5 glass-panel rounded-3xl p-4 flex flex-col min-h-0">
+            <div class="flex items-center justify-between mb-2.5 shrink-0">
+              <h2 class="font-serif-tc font-bold text-base text-ink-main">採買補貨單</h2>
+              <button id="clearCheckedGroceriesBtn" class="text-xs text-ink-sub hover:text-ink-main">
+                清除已購
+              </button>
+            </div>
+            <div id="groceryListContainer" class="flex-1 overflow-y-auto custom-scroll space-y-1.5 pr-1">
+              <!-- JS 動態生成 -->
+            </div>
+            <form id="addGroceryForm" class="mt-2.5 pt-2 border-t border-white/40 flex gap-1.5 shrink-0">
+              <input id="newGroceryInput" type="text" placeholder="缺什麼食材？" class="flex-1 min-w-0 px-3 py-2 rounded-xl text-sm bg-white/75 border border-white/80 focus:outline-none" />
+              <button type="submit" class="px-3.5 py-2 rounded-xl bg-[#5c7c7e] text-white text-sm font-bold shrink-0">
+                ＋
+              </button>
+            </form>
+          </div>
+
+        </div>
+      </div>
+
+    </section>
+  </main>
+
+  <!-- ==================== 彈出視窗：自訂計時器 / 編輯倒數 / 新增食譜 ==================== -->
+  <div id="modalBackdrop" class="fixed inset-0 z-50 bg-black/35 backdrop-blur-sm hidden items-center justify-center p-4">
+    <div class="glass-panel rounded-3xl p-6 w-full max-w-md shadow-2xl">
+      <div class="flex items-center justify-between mb-4">
+        <h3 id="modalTitle" class="font-serif-tc font-bold text-lg text-ink-main">標題</h3>
+        <button id="closeModalBtn" class="w-8 h-8 rounded-full glass-card flex items-center justify-center text-ink-main">✕</button>
+      </div>
+      <div id="modalBody" class="space-y-4">
+        <!-- 動態表單內容 -->
+      </div>
+    </div>
+  </div>
+
+  <!-- 輕量級訊息提示框（取代 alert） -->
+  <div id="toastMsg" class="fixed top-5 left-1/2 -translate-x-1/2 z-50 px-5 py-2.5 rounded-full bg-[#2c3539]/90 text-white text-sm shadow-lg opacity-0 pointer-events-none transition-opacity duration-300">
+    提示訊息
+  </div>
+
+  <script>
+    /**
+     * =========================================================================
+     * 1. 全域狀態與本地儲存管理 (LocalStorage Persistence)
+     * =========================================================================
+     */
+    const STORAGE_KEYS = {
+      COUNTDOWN: 'ipad_board_countdown_v1',
+      TASKS: 'ipad_board_tasks_v1',
+      CANVAS: 'ipad_board_canvas_v1',
+      RECIPES: 'ipad_board_recipes_v1',
+      GROCERIES: 'ipad_board_groceries_v1',
+      SOUND: 'ipad_board_sound_v1'
+    };
+
+    // 預設資料
+    const DEFAULT_COUNTDOWN = {
+      title: '關西親子之旅',
+      date: '2027-01-17'
+    };
+
+    const DEFAULT_TASKS = [
+      { id: 't1', text: '整理明日書包與水壺', done: false },
+      { id: 't2', text: '練習樂器或靜心閱讀 20 分鐘', done: false },
+      { id: 't3', text: '完成今日功課與書桌歸位', done: false },
+      { id: 't4', text: '睡前刷牙洗臉準備就寢', done: false }
+    ];
+
+    const DEFAULT_RECIPES = [
+      {
+        id: 'r1',
+        title: '日式雪平鍋雞肉親子丼',
+        tag: '15分鐘快手',
+        steps: '去骨雞腿切塊乾煎出油 → 倒入洋蔥絲與昆布柴魚醬油高湯煮滾 → 淋入兩顆半熟蛋液關火燜 30 秒，撒海苔絲即可。'
+      },
+      {
+        id: 'r2',
+        title: '氣炸鹽麴厚切松阪豬',
+        tag: '氣炸鍋 180°C',
+        steps: '松阪豬逆紋斜切薄片，以少許鹽麴與米酒抓醃 15 分鐘 → 氣炸鍋 180°C 烤 10 分鐘翻面，再 200°C 搶酥 3 分鐘。'
+      },
+      {
+        id: 'r3',
+        title: '樹子破布子清蒸海鱸魚',
+        tag: '電鍋無油煙',
+        steps: '鱸魚菲力抹少許米酒與薑絲鋪底 → 放上破布子與少許湯汁 → 電鍋外鍋 1 杯水蒸熟，起鍋前淋少許熱香油與蔥絲。'
+      }
+    ];
+
+    const DEFAULT_GROCERIES = [
+      { id: 'g1', text: '放牧雞蛋（1盒）', checked: false },
+      { id: 'g2', text: '鮮乳 / 無糖豆漿', checked: false },
+      { id: 'g3', text: '去骨雞腿肉、鱸魚片', checked: false },
+      { id: 'g4', text: '高山烏龍茶葉', checked: true }
+    ];
+
+    // 精選雅句庫
+    const DAILY_QUOTES = [
+      { text: '「山光悅鳥性，潭影空人心。」', author: '唐・常建' },
+      { text: '「採菊東籬下，悠然見南山。」', author: '晉・陶淵明' },
+      { text: '「春有百花秋有月，夏有涼風冬有雪。若無閒事掛心頭，便是人間好時節。」', author: '宋・無門慧開' },
+      { text: '「行到水窮處，坐看雲起時。」', author: '唐・王維' },
+      { text: '「人間有味是清歡。」', author: '宋・蘇軾' },
+      { text: '「竹喧歸浣女，蓮動下漁舟。」', author: '唐・王維' },
+      { text: '「晚來天欲雪，能飲一杯無。」', author: '唐・白居易' },
+      { text: '「靜坐常思己過，閒談莫論人非。」', author: '古訓小箋' }
+    ];
+
+    // 載入與儲存輔助函式
+    function loadState(key, fallback) {
+      try {
+        const raw = localStorage.getItem(key);
+        return raw ? JSON.parse(raw) : fallback;
+      } catch (e) {
+        return fallback;
+      }
+    }
+
+    function saveState(key, value) {
+      try {
+        localStorage.setItem(key, JSON.stringify(value));
+      } catch (e) {
+        console.warn('LocalStorage 寫入受限:', e);
+      }
+    }
+
+    // 顯示輕量提示訊息
+    function showToast(msg) {
+      const toast = document.getElementById('toastMsg');
+      toast.textContent = msg;
+      toast.classList.remove('opacity-0');
+      clearTimeout(window._toastTimer);
+      window._toastTimer = setTimeout(() => {
+        toast.classList.add('opacity-0');
+      }, 2200);
+    }
+
+    /**
+     * =========================================================================
+     * 2. Web Audio API 溫潤風鈴與水滴音效合成器（無需外部音檔）
+     * =========================================================================
+     */
+    let soundEnabled = loadState(STORAGE_KEYS.SOUND, true);
+    let audioCtx = null;
+
+    function getAudioContext() {
+      if (!audioCtx) {
+        const AudioContext = window.AudioContext || window.webkitAudioContext;
+        if (AudioContext) audioCtx = new AudioContext();
+      }
+      if (audioCtx && audioCtx.state === 'suspended') {
+        audioCtx.resume();
+      }
+      return audioCtx;
+    }
+
+    // 清脆水滴聲（勾選任務、切換按鈕）
+    function playWaterDropSound() {
+      if (!soundEnabled) return;
+      const ctx = getAudioContext();
+      if (!ctx) return;
+
+      const now = ctx.currentTime;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(520, now);
+      osc.frequency.exponentialRampToValueAtTime(980, now + 0.09);
+
+      gain.gain.setValueAtTime(0.14, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.15);
+    }
+
+    // 悅耳風鈴和弦（全部任務完成、料理計時器時間到）
+    function playWindChimeSound() {
+      if (!soundEnabled) return;
+      const ctx = getAudioContext();
+      if (!ctx) return;
+
+      const notes = [523.25, 659.25, 783.99, 1046.50]; // C5, E5, G5, C6
+      notes.forEach((freq, idx) => {
+        const now = ctx.currentTime + idx * 0.12;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(freq, now);
+
+        gain.gain.setValueAtTime(0.001, now);
+        gain.gain.linearRampToValueAtTime(0.15, now + 0.03);
+        gain.gain.exponentialRampToValueAtTime(0.0008, now + 1.2);
+
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now);
+        osc.stop(now + 1.25);
+      });
+    }
+
+    // 初始化音效開關 UI
+    const soundToggleBtn = document.getElementById('soundToggleBtn');
+    const soundIcon = document.getElementById('soundIcon');
+    function updateSoundUI() {
+      soundIcon.textContent = soundEnabled ? '🔔' : '🔕';
+    }
+    updateSoundUI();
+    soundToggleBtn.addEventListener('click', () => {
+      soundEnabled = !soundEnabled;
+      saveState(STORAGE_KEYS.SOUND, soundEnabled);
+      updateSoundUI();
+      if (soundEnabled) playWaterDropSound();
+      showToast(soundEnabled ? '已開啟清脆風鈴音效' : '已切換為靜音模式');
+    });
+
+    /**
+     * =========================================================================
+     * 3. 宋韻青綠山水與水墨意境動態 Canvas（隨時間平滑切換日夜色溫）
+     * =========================================================================
+     */
+    const bgCanvas = document.getElementById('bgCanvas');
+    const bgCtx = bgCanvas.getContext('2d');
+    let manualThemeMode = 'auto'; // 'auto' | 'morning' | 'day' | 'dusk' | 'night'
+
+    // 四時色票定義（柔夏水墨意境）
+    const SKY_PALETTES = {
+      morning: {
+        top: '#dfecea',
+        bottom: '#f5efe6',
+        mountainFar: 'rgba(138, 169, 173, 0.35)',
+        mountainMid: 'rgba(104, 142, 145, 0.48)',
+        mountainNear: 'rgba(74, 110, 114, 0.62)',
+        mist: 'rgba(255, 252, 245, 0.45)',
+        particle: 'rgba(235, 195, 195, 0.65)',
+        isNight: false,
+        label: '晨光清朗'
+      },
+      day: {
+        top: '#d4e4e7',
+        bottom: '#eef3f0',
+        mountainFar: 'rgba(125, 162, 168, 0.36)',
+        mountainMid: 'rgba(92, 134, 138, 0.50)',
+        mountainNear: 'rgba(62, 99, 102, 0.65)',
+        mist: 'rgba(255, 255, 255, 0.42)',
+        particle: 'rgba(154, 184, 168, 0.6)',
+        isNight: false,
+        label: '日間晴嵐'
+      },
+      dusk: {
+        top: '#d9c7ce',
+        bottom: '#f0dfd5',
+        mountainFar: 'rgba(148, 128, 145, 0.38)',
+        mountainMid: 'rgba(115, 102, 122, 0.52)',
+        mountainNear: 'rgba(82, 76, 94, 0.68)',
+        mist: 'rgba(252, 236, 228, 0.42)',
+        particle: 'rgba(230, 175, 175, 0.7)',
+        isNight: false,
+        label: '暮靄微醺'
+      },
+      night: {
+        top: '#18242e',
+        bottom: '#263842',
+        mountainFar: 'rgba(56, 82, 96, 0.42)',
+        mountainMid: 'rgba(40, 62, 74, 0.62)',
+        mountainNear: 'rgba(24, 38, 46, 0.82)',
+        mist: 'rgba(160, 195, 210, 0.12)',
+        particle: 'rgba(245, 240, 210, 0.55)',
+        isNight: true,
+        label: '星月靜夜'
+      }
+    };
+
+    function getCurrentPaletteKey() {
+      if (manualThemeMode !== 'auto') return manualThemeMode;
+      const hr = new Date().getHours();
+      if (hr >= 5 && hr < 9) return 'morning';
+      if (hr >= 9 && hr < 16) return 'day';
+      if (hr >= 16 && hr < 19) return 'dusk';
+      return 'night';
+    }
+
+    // 飄落花瓣 / 星光粒子
+    const particles = Array.from({ length: 28 }, () => ({
+      x: Math.random() * 1200,
+      y: Math.random() * 800,
+      r: 1.5 + Math.random() * 3.2,
+      vx: 0.25 + Math.random() * 0.45,
+      vy: 0.15 + Math.random() * 0.35,
+      angle: Math.random() * Math.PI * 2,
+      spin: (Math.random() - 0.5) * 0.02
+    }));
+
+    // 慶祝特效粒子（全部任務完成時爆發）
+    let celebrationParticles = [];
+    function triggerCelebration() {
+      playWindChimeSound();
+      for (let i = 0; i < 45; i++) {
+        celebrationParticles.push({
+          x: bgCanvas.width * 0.65,
+          y: bgCanvas.height * 0.45,
+          vx: (Math.random() - 0.5) * 9,
+          vy: (Math.random() - 0.7) * 9,
+          size: 4 + Math.random() * 5,
+          color: ['#e8a5a5', '#9ab8a8', '#f2d096', '#8fb8ca'][i % 4],
+          life: 1.0
+        });
+      }
+    }
+
+    function resizeBgCanvas() {
+      bgCanvas.width = window.innerWidth;
+      bgCanvas.height = window.innerHeight;
+    }
+    window.addEventListener('resize', resizeBgCanvas);
+    resizeBgCanvas();
+
+    let waveOffset = 0;
+    function renderLandscape() {
+      const w = bgCanvas.width;
+      const h = bgCanvas.height;
+      const key = getCurrentPaletteKey();
+      const pal = SKY_PALETTES[key];
+
+      // 套用日夜文字樣式
+      document.body.classList.toggle('night-theme', pal.isNight);
+      document.getElementById('timePeriodBadge').textContent = pal.label;
+
+      // 1. 天空宣紙漸層
+      const skyGrad = bgCtx.createLinearGradient(0, 0, 0, h);
+      skyGrad.addColorStop(0, pal.top);
+      skyGrad.addColorStop(1, pal.bottom);
+      bgCtx.fillStyle = skyGrad;
+      bgCtx.fillRect(0, 0, w, h);
+
+      // 2. 遠方一輪淡月或微日
+      bgCtx.save();
+      bgCtx.beginPath();
+      bgCtx.arc(w * 0.22, h * 0.24, 42, 0, Math.PI * 2);
+      bgCtx.fillStyle = pal.isNight ? 'rgba(255, 248, 220, 0.22)' : 'rgba(255, 255, 255, 0.45)';
+      bgCtx.fill();
+      bgCtx.restore();
+
+      // 3. 三層青綠水墨遠山輪廓
+      drawMountainLayer(w, h, h * 0.56, 75, 0.0028, waveOffset * 0.15, pal.mountainFar);
+      drawMountainLayer(w, h, h * 0.68, 60, 0.0042, waveOffset * 0.28 + 1.5, pal.mountainMid);
+      
+      // 山間流動煙嵐
+      const mistGrad = bgCtx.createLinearGradient(0, h * 0.62, 0, h * 0.85);
+      mistGrad.addColorStop(0, 'rgba(255,255,255,0)');
+      mistGrad.addColorStop(0.5, pal.mist);
+      mistGrad.addColorStop(1, 'rgba(255,255,255,0)');
+      bgCtx.fillStyle = mistGrad;
+      bgCtx.fillRect(0, h * 0.62, w, h * 0.23);
+
+      drawMountainLayer(w, h, h * 0.80, 48, 0.0055, waveOffset * 0.4 + 3.2, pal.mountainNear);
+
+      // 4. 微風花瓣 / 夜間星塵
+      particles.forEach(p => {
+        p.x += p.vx + Math.sin(p.angle) * 0.25;
+        p.y += p.vy;
+        p.angle += p.spin;
+        if (p.x > w + 20) p.x = -20;
+        if (p.y > h + 20) {
+          p.y = -20;
+          p.x = Math.random() * w;
+        }
+
+        bgCtx.save();
+        bgCtx.translate(p.x, p.y);
+        bgCtx.rotate(p.angle);
+        bgCtx.fillStyle = pal.particle;
+        bgCtx.beginPath();
+        if (pal.isNight) {
+          bgCtx.arc(0, 0, p.r * 0.7, 0, Math.PI * 2);
+        } else {
+          bgCtx.ellipse(0, 0, p.r * 1.4, p.r * 0.75, 0, 0, Math.PI * 2);
+        }
+        bgCtx.fill();
+        bgCtx.restore();
+      });
+
+      // 5. 任務完成慶祝粒子
+      for (let i = celebrationParticles.length - 1; i >= 0; i--) {
+        const cp = celebrationParticles[i];
+        cp.x += cp.vx;
+        cp.y += cp.vy;
+        cp.vy += 0.18;
+        cp.life -= 0.018;
+        if (cp.life <= 0) {
+          celebrationParticles.splice(i, 1);
+          continue;
+        }
+        bgCtx.save();
+        bgCtx.globalAlpha = cp.life;
+        bgCtx.fillStyle = cp.color;
+        bgCtx.beginPath();
+        bgCtx.arc(cp.x, cp.y, cp.size, 0, Math.PI * 2);
+        bgCtx.fill();
+        bgCtx.restore();
+      }
+
+      waveOffset += 0.002;
+      requestAnimationFrame(renderLandscape);
+    }
+
+    function drawMountainLayer(w, h, baseY, amp, freq, phase, color) {
+      bgCtx.beginPath();
+      bgCtx.moveTo(0, h);
+      for (let x = 0; x <= w; x += 12) {
+        const y = baseY
+          - Math.sin(x * freq + phase) * amp
+          - Math.cos(x * freq * 2.1 - phase * 0.6) * (amp * 0.42);
+        bgCtx.lineTo(x, y);
+      }
+      bgCtx.lineTo(w, h);
+      bgCtx.closePath();
+      bgCtx.fillStyle = color;
+      bgCtx.fill();
+    }
+
+    // 手動切換日夜色溫按鈕
+    const themeModes = ['auto', 'morning', 'day', 'dusk', 'night'];
+    const themeIcons = { auto: '🌤️', morning: '🌅', day: '🏞️', dusk: '🌇', night: '🌙' };
+    const themeNames = { auto: '自動隨時間變換', morning: '晨光清朗', day: '日間晴嵐', dusk: '暮靄微醺', night: '星月靜夜' };
+    document.getElementById('themeCycleBtn').addEventListener('click', () => {
+      const nextIdx = (themeModes.indexOf(manualThemeMode) + 1) % themeModes.length;
+      manualThemeMode = themeModes[nextIdx];
+      document.getElementById('themeIcon').textContent = themeIcons[manualThemeMode];
+      playWaterDropSound();
+      showToast(`意境色溫：${themeNames[manualThemeMode]}`);
+    });
+
+    /**
+     * =========================================================================
+     * 4. 美學時鐘、農曆節氣推算與每日雅句
+     * =========================================================================
+     */
+    const WEEKDAYS = ['星期日', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六'];
+
+    // 簡易二十四節氣對照表
+    function getSolarTermHint(month, day) {
+      const terms = [
+        [1, 5, '小寒'], [1, 20, '大寒'], [2, 4, '立春'], [2, 19, '雨水'],
+        [3, 5, '驚蟄'], [3, 20, '春分'], [4, 4, '清明'], [4, 20, '穀雨'],
+        [5, 5, '立夏'], [5, 21, '小滿'], [6, 5, '芒種'], [6, 21, '夏至'],
+        [7, 7, '小暑'], [7, 22, '大暑'], [8, 7, '立秋'], [8, 23, '處暑'],
+        [9, 7, '白露'], [9, 23, '秋分'], [10, 8, '寒露'], [10, 23, '霜降'],
+        [11, 7, '立冬'], [11, 22, '小雪'], [12, 7, '大雪'], [12, 21, '冬至']
+      ];
+      let currentTerm = '冬至';
+      for (const [m, d, name] of terms) {
+        if (month > m || (month === m && day >= d)) {
+          currentTerm = name;
+        }
+      }
+      return currentTerm;
+    }
+
+    function updateClock() {
+      const now = new Date();
+      const hh = String(now.getHours()).padStart(2, '0');
+      const mm = String(now.getMinutes()).padStart(2, '0');
+      const ss = now.getSeconds();
+
+      document.getElementById('clockDigits').textContent = `${hh}:${mm}`;
+      document.getElementById('secondText').textContent = String(ss).padStart(2, '0');
+
+      // 更新秒數圓環 (周長 2 * PI * 15 ≈ 94.25)
+      const offset = 94.25 - (ss / 60) * 94.25;
+      document.getElementById('secondRing').style.strokeDashoffset = offset;
+
+      const year = now.getFullYear();
+      const month = now.getMonth() + 1;
+      const date = now.getDate();
+      const weekday = WEEKDAYS[now.getDay()];
+      document.getElementById('gregorianDate').textContent = `${year}年${month}月${date}日 ${weekday}`;
+
+      // 內建瀏覽器農曆轉換（支援 iPadOS Safari zh-Hant-u-ca-chinese）
+      try {
+        const lunarFormatter = new Intl.DateTimeFormat('zh-Hant-u-ca-chinese', {
+          month: 'long',
+          day: 'numeric'
+        });
+        const lunarStr = lunarFormatter.format(now);
+        const term = getSolarTermHint(month, date);
+        document.getElementById('lunarInfo').textContent = `農曆 ${lunarStr} ・ 節氣「${term}」`;
+      } catch (e) {
+        const term = getSolarTermHint(month, date);
+        document.getElementById('lunarInfo').textContent = `歲次時序 ・ 節氣「${term}」`;
+      }
+    }
+    setInterval(updateClock, 1000);
+    updateClock();
+
+    // 每日雅句點擊切換
+    let quoteIdx = Math.floor(Math.random() * DAILY_QUOTES.length);
+    function renderQuote() {
+      const q = DAILY_QUOTES[quoteIdx];
+      document.getElementById('dailyQuoteText').textContent = q.text;
+      document.getElementById('dailyQuoteAuthor').textContent = `—— ${q.author}`;
+    }
+    renderQuote();
+    document.getElementById('quoteBox').addEventListener('click', () => {
+      quoteIdx = (quoteIdx + 1) % DAILY_QUOTES.length;
+      renderQuote();
+      playWaterDropSound();
+    });
+
+    /**
+     * =========================================================================
+     * 5. 高雄即時天氣 (Open-Meteo 免金鑰 API) 與專屬行程倒數
+     * =========================================================================
+     */
+    async function fetchKaohsiungWeather(manual = false) {
+      const url = 'https://api.open-meteo.com/v1/forecast?latitude=22.6273&longitude=120.3014&current=temperature_2m,relative_humidity_2m,apparent_temperature,weather_code&timezone=Asia%2FTaipei';
+      try {
+        const res = await fetch(url);
+        if (!res.ok) throw new Error('Weather API error');
+        const data = await res.json();
+        const cur = data.current;
+
+        const temp = Math.round(cur.temperature_2m);
+        const feels = Math.round(cur.apparent_temperature);
+        const hum = Math.round(cur.relative_humidity_2m);
+        const code = cur.weather_code;
+
+        const weatherInfo = mapWmoCode(code);
+        document.getElementById('weatherTemp').textContent = `${temp}°`;
+        document.getElementById('weatherDesc').textContent = weatherInfo.desc;
+        document.getElementById('weatherIcon').textContent = weatherInfo.icon;
+        document.getElementById('weatherFeels').textContent = `體感 ${feels}° ・ 濕度 ${hum}%`;
+
+        if (manual) showToast('已更新高雄即時氣象');
+      } catch (e) {
+        document.getElementById('weatherDesc').textContent = '離線靜謐';
+        document.getElementById('weatherFeels').textContent = '目前未連線・顯示預設值';
+        if (manual) showToast('目前處於離線狀態');
+      }
+    }
+
+    function mapWmoCode(code) {
+      if (code === 0) return { desc: '晴朗無雲', icon: '☀️' };
+      if (code <= 3) return { desc: '晴時多雲', icon: '⛅' };
+      if (code <= 48) return { desc: '薄霧微嵐', icon: '🌫️' };
+      if (code <= 67) return { desc: '細雨霏霏', icon: '🌧️' };
+      if (code <= 82) return { desc: '陣雨清涼', icon: '🌦️' };
+      return { desc: '雷雨天氣', icon: '⛈️' };
+    }
+
+    fetchKaohsiungWeather(false);
+    setInterval(() => fetchKaohsiungWeather(false), 30 * 60 * 1000); // 每 30 分鐘自動更新
+    document.getElementById('weatherCard').addEventListener('click', () => {
+      playWaterDropSound();
+      fetchKaohsiungWeather(true);
+    });
+
+    // 專屬行程倒數邏輯
+    let countdownData = loadState(STORAGE_KEYS.COUNTDOWN, DEFAULT_COUNTDOWN);
+    function renderCountdown() {
+      document.getElementById('countdownTitle').textContent = countdownData.title;
+      document.getElementById('countdownTargetDate').textContent = `目標：${countdownData.date.replace(/-/g, '/')}`;
+
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+      const target = new Date(countdownData.date + 'T00:00:00');
+      const diffTime = target - today;
+      const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+
+      const daysEl = document.getElementById('countdownDays');
+      if (diffDays > 0) {
+        daysEl.textContent = diffDays;
+      } else if (diffDays === 0) {
+        daysEl.textContent = '今';
+      } else {
+        daysEl.textContent = Math.abs(diffDays);
+        document.getElementById('countdownTargetDate').textContent = `已過 ${Math.abs(diffDays)} 天`;
+      }
+    }
+    renderCountdown();
+
+    // 點擊倒數卡開啟自訂編輯視窗
+    document.getElementById('countdownCard').addEventListener('click', () => {
+      playWaterDropSound();
+      openModal('編輯重要行程倒數', `
+        <div>
+          <label class="block text-xs font-medium text-ink-sub mb-1">行程或紀念日名稱</label>
+          <input id="editCountdownTitle" type="text" value="${countdownData.title}" class="w-full px-3.5 py-2.5 rounded-xl bg-white border border-gray-200 text-sm" />
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-ink-sub mb-1">目標日期</label>
+          <input id="editCountdownDate" type="date" value="${countdownData.date}" class="w-full px-3.5 py-2.5 rounded-xl bg-white border border-gray-200 text-sm" />
+        </div>
+        <button id="saveCountdownBtn" class="w-full py-2.5 rounded-xl bg-[#5c7c7e] text-white font-bold text-sm mt-2">
+          儲存設定
+        </button>
+      `);
+
+      document.getElementById('saveCountdownBtn').addEventListener('click', () => {
+        const newTitle = document.getElementById('editCountdownTitle').value.trim();
+        const newDate = document.getElementById('editCountdownDate').value;
+        if (newTitle && newDate) {
+          countdownData = { title: newTitle, date: newDate };
+          saveState(STORAGE_KEYS.COUNTDOWN, countdownData);
+          renderCountdown();
+          closeModal();
+          playWaterDropSound();
+          showToast('已更新行程倒數目標');
+        }
+      });
+    });
+
+    /**
+     * =========================================================================
+     * 6. 分頁切換與純淨全螢幕時鐘模式
+     * =========================================================================
+     */
+    const tabBtns = document.querySelectorAll('.tab-btn');
+    const tabContents = document.querySelectorAll('.tab-content');
+
+    tabBtns.forEach(btn => {
+      btn.addEventListener('click', () => {
+        const target = btn.dataset.tab;
+        tabBtns.forEach(b => {
+          b.classList.remove('active-tab', 'bg-[#5c7c7e]', 'text-white', 'font-bold', 'shadow-sm');
+          b.classList.add('text-ink-main', 'font-medium');
+        });
+        btn.classList.add('active-tab', 'bg-[#5c7c7e]', 'text-white', 'font-bold', 'shadow-sm');
+        btn.classList.remove('text-ink-main', 'font-medium');
+
+        tabContents.forEach(c => {
+          c.classList.add('hidden');
+          c.classList.remove('grid', 'flex');
+        });
+
+        const activeEl = document.getElementById(`tab-${target}`);
+        activeEl.classList.remove('hidden');
+        if (target === 'family') {
+          activeEl.classList.add('grid');
+          resizeDrawingCanvas(); // 切換回來時確保畫布尺寸正確
+        } else {
+          activeEl.classList.add('flex');
+        }
+        playWaterDropSound();
+      });
+    });
+
+    // 純淨全螢幕時鐘模式
+    const pureClockBtn = document.getElementById('pureClockBtn');
+    const pureModeHint = document.getElementById('pureModeHint');
+    let isPureClockMode = false;
+
+    pureClockBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      isPureClockMode = true;
+      document.body.classList.add('pure-clock-mode');
+      pureModeHint.classList.remove('opacity-0');
+      playWaterDropSound();
+      setTimeout(() => {
+        pureModeHint.classList.add('opacity-0');
+      }, 3200);
+    });
+
+    document.getElementById('appContainer').addEventListener('click', (e) => {
+      if (isPureClockMode && !e.target.closest('#quoteBox') && !e.target.closest('#themeCycleBtn') && !e.target.closest('#soundToggleBtn')) {
+        isPureClockMode = false;
+        document.body.classList.remove('pure-clock-mode');
+        pureModeHint.classList.add('opacity-0');
+        setTimeout(resizeDrawingCanvas, 450);
+      }
+    });
+
+    /**
+     * =========================================================================
+     * 7. 分頁一（左）：親子每日任務勾選板
+     * =========================================================================
+     */
+    let tasks = loadState(STORAGE_KEYS.TASKS, DEFAULT_TASKS);
+
+    function renderTasks() {
+      const container = document.getElementById('taskListContainer');
+      container.innerHTML = '';
+
+      let doneCount = 0;
+      tasks.forEach(task => {
+        if (task.done) doneCount++;
+        const item = document.createElement('div');
+        item.className = `glass-card rounded-2xl p-3 flex items-center justify-between gap-2 cursor-pointer ${task.done ? 'opacity-65' : ''}`;
+        item.innerHTML = `
+          <div class="flex items-center gap-3 flex-1 min-w-0">
+            <div class="w-6 h-6 rounded-full border-2 flex items-center justify-center shrink-0 transition-colors ${task.done ? 'bg-[#6b9987] border-[#6b9987] text-white' : 'border-[#7a9e9f]'}">
+              ${task.done ? '✓' : ''}
+            </div>
+            <span class="text-sm font-medium truncate text-ink-main ${task.done ? 'line-through opacity-75' : ''}">
+              ${escapeHtml(task.text)}
+            </span>
+          </div>
+          <button data-del-id="${task.id}" class="del-task-btn w-7 h-7 rounded-full flex items-center justify-center text-xs text-ink-sub hover:text-[#b85d5d] shrink-0">
+            ✕
+          </button>
+        `;
+
+        // 點擊整列切換完成狀態
+        item.addEventListener('click', (e) => {
+          if (e.target.closest('.del-task-btn')) return;
+          const wasAllDone = tasks.length > 0 && tasks.every(t => t.done);
+          task.done = !task.done;
+          saveState(STORAGE_KEYS.TASKS, tasks);
+          renderTasks();
+
+          const nowAllDone = tasks.length > 0 && tasks.every(t => t.done);
+          if (nowAllDone && !wasAllDone) {
+            triggerCelebration();
+            showToast('太棒了！今日任務全部完成 🎉');
+          } else {
+            playWaterDropSound();
+          }
+        });
+
+        // 刪除單項
+        item.querySelector('.del-task-btn').addEventListener('click', (e) => {
+          e.stopPropagation();
+          tasks = tasks.filter(t => t.id !== task.id);
+          saveState(STORAGE_KEYS.TASKS, tasks);
+          renderTasks();
+          playWaterDropSound();
+        });
+
+        container.appendChild(item);
+      });
+
+      const total = tasks.length;
+      const pct = total === 0 ? 0 : Math.round((doneCount / total) * 100);
+      document.getElementById('taskProgressText').textContent = `已完成 ${doneCount} / ${total} 項`;
+      document.getElementById('taskProgressBar').style.width = `${pct}%`;
+    }
+
+    document.getElementById('addTaskForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const input = document.getElementById('newTaskInput');
+      const val = input.value.trim();
+      if (!val) return;
+      tasks.push({ id: 't_' + Date.now(), text: val, done: false });
+      saveState(STORAGE_KEYS.TASKS, tasks);
+      input.value = '';
+      renderTasks();
+      playWaterDropSound();
+    });
+
+    document.getElementById('resetTasksBtn').addEventListener('click', () => {
+      tasks.forEach(t => t.done = false);
+      saveState(STORAGE_KEYS.TASKS, tasks);
+      renderTasks();
+      playWaterDropSound();
+      showToast('已重置今日任務勾選狀態');
+    });
+
+    renderTasks();
+
+    /**
+     * =========================================================================
+     * 8. 分頁一（右）：墨韻手寫便條畫布（支援手指與第一代 Apple Pencil）
+     * =========================================================================
+     */
+    const drawingCanvas = document.getElementById('drawingCanvas');
+    const drawCtx = drawingCanvas.getContext('2d');
+    const canvasWrapper = document.getElementById('canvasWrapper');
+
+    let isDrawing = false;
+    let currentBrushColor = '#2c3539';
+    let brushSizes = [
+      { label: '細毫', width: 2.2 },
+      { label: '中鋒', width: 4.2 },
+      { label: '濃墨', width: 7.5 }
+    ];
+    let brushSizeIdx = 1;
+    let isEraser = false;
+    let lastX = 0;
+    let lastY = 0;
+
+    function resizeDrawingCanvas() {
+      const rect = canvasWrapper.getBoundingClientRect();
+      if (rect.width === 0 || rect.height === 0) return;
+
+      // 先保存現有筆跡圖像
+      const tempData = drawingCanvas.width > 0 ? drawingCanvas.toDataURL() : null;
+      const dpr = window.devicePixelRatio || 1;
+
+      drawingCanvas.width = rect.width * dpr;
+      drawingCanvas.height = rect.height * dpr;
+      drawCtx.scale(dpr, dpr);
+      drawCtx.lineCap = 'round';
+      drawCtx.lineJoin = 'round';
+
+      // 還原筆跡
+      const savedImgSrc = tempData || localStorage.getItem(STORAGE_KEYS.CANVAS);
+      if (savedImgSrc) {
+        const img = new Image();
+        img.onload = () => {
+          drawCtx.drawImage(img, 0, 0, rect.width, rect.height);
+        };
+        img.src = savedImgSrc;
+      }
+    }
+
+    // Pointer Events 完整支援手指與 Apple Pencil（含感壓微調粗細）
+    drawingCanvas.addEventListener('pointerdown', (e) => {
+      isDrawing = true;
+      drawingCanvas.setPointerCapture(e.pointerId);
+      const rect = drawingCanvas.getBoundingClientRect();
+      lastX = e.clientX - rect.left;
+      lastY = e.clientY - rect.top;
+    });
+
+    drawingCanvas.addEventListener('pointermove', (e) => {
+      if (!isDrawing) return;
+      const rect = drawingCanvas.getBoundingClientRect();
+      const x = e.clientX - rect.left;
+      const y = e.clientY - rect.top;
+
+      drawCtx.beginPath();
+      drawCtx.moveTo(lastX, lastY);
+      drawCtx.lineTo(x, y);
+
+      if (isEraser) {
+        drawCtx.globalCompositeOperation = 'destination-out';
+        drawCtx.lineWidth = 22;
+      } else {
+        drawCtx.globalCompositeOperation = 'source-over';
+        drawCtx.strokeStyle = currentBrushColor;
+        // 若使用 Apple Pencil，依筆壓微調線條粗細
+        const baseWidth = brushSizes[brushSizeIdx].width;
+        const pressureFactor = (e.pointerType === 'pen' && e.pressure > 0) ? (0.6 + e.pressure * 0.9) : 1;
+        drawCtx.lineWidth = baseWidth * pressureFactor;
+      }
+
+      drawCtx.stroke();
+      lastX = x;
+      lastY = y;
+    });
+
+    function endStroke(e) {
+      if (!isDrawing) return;
+      isDrawing = false;
+      try {
+        drawingCanvas.releasePointerCapture(e.pointerId);
+      } catch (_) {}
+      // 自動儲存筆跡至本機
+      saveState(STORAGE_KEYS.CANVAS, drawingCanvas.toDataURL('image/png'));
+    }
+
+    drawingCanvas.addEventListener('pointerup', endStroke);
+    drawingCanvas.addEventListener('pointercancel', endStroke);
+
+    // 墨色選擇按鈕
+    document.querySelectorAll('.color-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        isEraser = false;
+        document.getElementById('eraserBtn').classList.remove('bg-[#5c7c7e]', 'text-white');
+        currentBrushColor = btn.dataset.color;
+
+        document.querySelectorAll('.color-btn').forEach(b => b.classList.remove('ring-2', 'ring-[#5c7c7e]'));
+        btn.classList.add('ring-2', 'ring-[#5c7c7e]');
+        playWaterDropSound();
+      });
+    });
+
+    // 筆刷粗細切換
+    document.getElementById('brushSizeBtn').addEventListener('click', (e) => {
+      isEraser = false;
+      document.getElementById('eraserBtn').classList.remove('bg-[#5c7c7e]', 'text-white');
+      brushSizeIdx = (brushSizeIdx + 1) % brushSizes.length;
+      e.target.textContent = brushSizes[brushSizeIdx].label;
+      playWaterDropSound();
+    });
+
+    // 橡皮擦切換
+    document.getElementById('eraserBtn').addEventListener('click', (e) => {
+      isEraser = !isEraser;
+      e.target.classList.toggle('bg-[#5c7c7e]', isEraser);
+      e.target.classList.toggle('text-white', isEraser);
+      playWaterDropSound();
+    });
+
+    // 清空畫布
+    document.getElementById('clearCanvasBtn').addEventListener('click', () => {
+      const rect = canvasWrapper.getBoundingClientRect();
+      drawCtx.clearRect(0, 0, rect.width, rect.height);
+      localStorage.removeItem(STORAGE_KEYS.CANVAS);
+      playWaterDropSound();
+      showToast('已清空留言畫布');
+    });
+
+    window.addEventListener('resize', resizeDrawingCanvas);
+    setTimeout(resizeDrawingCanvas, 120);
+
+    /**
+     * =========================================================================
+     * 9. 分頁二（上）：廚房料理多工倒數計時器（最多 4 組同時運行）
+     * =========================================================================
+     */
+    let activeTimers = []; // { id, name, totalSec, remainSec, running, ringing }
+
+    function addKitchenTimer(name, minutes) {
+      if (activeTimers.length >= 4) {
+        showToast('最多同時開啟 4 組計時器，請先移除已完成的項目');
+        return;
+      }
+      const sec = Math.max(10, Math.round(minutes * 60));
+      activeTimers.push({
+        id: 'tm_' + Date.now() + Math.random(),
+        name: name || '料理計時',
+        totalSec: sec,
+        remainSec: sec,
+        running: true,
+        ringing: false
+      });
+      renderTimers();
+      playWaterDropSound();
+    }
+
+    function formatSeconds(sec) {
+      const m = Math.floor(sec / 60);
+      const s = sec % 60;
+      return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+    }
+
+    function renderTimers() {
+      const grid = document.getElementById('activeTimersGrid');
+      grid.innerHTML = '';
+
+      if (activeTimers.length === 0) {
+        grid.innerHTML = `
+          <div class="col-span-full rounded-2xl border border-dashed border-[#7a9e9f]/45 flex items-center justify-center py-6 text-sm text-ink-sub">
+            點擊上方「泡茶、水煮蛋、氣炸、燉湯」或「＋ 自訂」啟動料理計時器
+          </div>
+        `;
+        return;
+      }
+
+      activeTimers.forEach(tm => {
+        const card = document.createElement('div');
+        card.className = `glass-card rounded-2xl p-3 flex flex-col justify-between relative ${tm.ringing ? 'timer-ringing cursor-pointer' : ''}`;
+
+        const pct = tm.totalSec > 0 ? Math.round((tm.remainSec / tm.totalSec) * 100) : 0;
+
+        card.innerHTML = `
+          <div class="flex items-center justify-between gap-1">
+            <span class="text-xs font-bold truncate text-ink-main">${escapeHtml(tm.name)}</span>
+            <button data-remove="${tm.id}" class="remove-tm-btn text-xs text-ink-sub hover:text-[#b85d5d] px-1">✕</button>
+          </div>
+          <div class="my-1.5 text-center font-serif-tc text-2xl font-bold tracking-wider ${tm.ringing ? 'text-[#b84444]' : 'text-ink-main'}">
+            ${tm.ringing ? '時間到！' : formatSeconds(tm.remainSec)}
+          </div>
+          <div class="w-full h-1.5 bg-gray-300/40 rounded-full overflow-hidden mb-2">
+            <div class="h-full bg-[#6b9987] transition-all duration-500" style="width:${pct}%"></div>
+          </div>
+          <div class="flex items-center justify-center gap-2">
+            ${tm.ringing
+              ? `<button data-stop="${tm.id}" class="stop-ring-btn w-full py-1 rounded-lg bg-[#c95b5b] text-white text-xs font-bold">停止提醒</button>`
+              : `<button data-toggle="${tm.id}" class="toggle-tm-btn flex-1 py-1 rounded-lg bg-[#5c7c7e]/15 text-ink-main text-xs font-medium">
+                  ${tm.running ? '暫停' : '繼續'}
+                 </button>`
+            }
+          </div>
+        `;
+
+        // 點擊響鈴卡片停止提醒
+        if (tm.ringing) {
+          card.addEventListener('click', (e) => {
+            if (e.target.closest('.remove-tm-btn')) return;
+            tm.ringing = false;
+            renderTimers();
+          });
+        }
+
+        const toggleBtn = card.querySelector('.toggle-tm-btn');
+        if (toggleBtn) {
+          toggleBtn.addEventListener('click', () => {
+            tm.running = !tm.running;
+            playWaterDropSound();
+            renderTimers();
+          });
+        }
+
+        card.querySelector('.remove-tm-btn').addEventListener('click', (e) => {
+          e.stopPropagation();
+          activeTimers = activeTimers.filter(item => item.id !== tm.id);
+          playWaterDropSound();
+          renderTimers();
+        });
+
+        grid.appendChild(card);
+      });
+    }
+
+    // 每秒更新計時器
+    setInterval(() => {
+      let needRender = false;
+      let shouldChime = false;
+
+      activeTimers.forEach(tm => {
+        if (tm.running && tm.remainSec > 0) {
+          tm.remainSec -= 1;
+          needRender = true;
+          if (tm.remainSec === 0) {
+            tm.running = false;
+            tm.ringing = true;
+            shouldChime = true;
+          }
+        } else if (tm.ringing) {
+          // 響鈴期間每隔 3 秒溫和提醒一次
+          if (Math.floor(Date.now() / 1000) % 3 === 0) {
+            shouldChime = true;
+          }
+        }
+      });
+
+      if (shouldChime) playWindChimeSound();
+      if (needRender) renderTimers();
+    }, 1000);
+
+    // 快速預設按鈕事件
+    document.querySelectorAll('.preset-timer-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const name = btn.dataset.presetName;
+        const min = parseFloat(btn.dataset.presetMin);
+        addKitchenTimer(name, min);
+      });
+    });
+
+    // 自訂計時器彈窗
+    document.getElementById('openCustomTimerBtn').addEventListener('click', () => {
+      playWaterDropSound();
+      openModal('新增料理倒數計時', `
+        <div>
+          <label class="block text-xs font-medium text-ink-sub mb-1">料理或設備名稱</label>
+          <input id="customTimerName" type="text" placeholder="例如：小美揉麵團、氣炸雞塊" class="w-full px-3.5 py-2.5 rounded-xl bg-white border border-gray-200 text-sm" />
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-ink-sub mb-1">倒數分鐘數</label>
+          <input id="customTimerMin" type="number" min="1" max="180" value="10" class="w-full px-3.5 py-2.5 rounded-xl bg-white border border-gray-200 text-sm" />
+        </div>
+        <button id="confirmCustomTimerBtn" class="w-full py-2.5 rounded-xl bg-[#5c7c7e] text-white font-bold text-sm mt-2">
+          開始倒數
+        </button>
+      `);
+
+      document.getElementById('confirmCustomTimerBtn').addEventListener('click', () => {
+        const name = document.getElementById('customTimerName').value.trim() || '自訂計時';
+        const min = parseFloat(document.getElementById('customTimerMin').value);
+        if (min > 0) {
+          addKitchenTimer(name, min);
+          closeModal();
+        }
+      });
+    });
+
+    renderTimers();
+
+    /**
+     * =========================================================================
+     * 10. 分頁二（下）：常備食譜小抄與廚房採買補貨清單
+     * =========================================================================
+     */
+    let recipes = loadState(STORAGE_KEYS.RECIPES, DEFAULT_RECIPES);
+    let groceries = loadState(STORAGE_KEYS.GROCERIES, DEFAULT_GROCERIES);
+
+    function renderRecipes() {
+      const container = document.getElementById('recipeListContainer');
+      container.innerHTML = '';
+
+      recipes.forEach(rc => {
+        const card = document.createElement('div');
+        card.className = 'glass-card rounded-2xl p-3 relative group';
+        card.innerHTML = `
+          <div class="flex items-center justify-between gap-2 mb-1">
+            <div class="flex items-center gap-2">
+              <span class="font-serif-tc font-bold text-sm text-ink-main">${escapeHtml(rc.title)}</span>
+              <span class="px-2 py-0.5 rounded-full text-[10px] bg-[#7a9e9f]/20 text-[#3c5a5c] text-ink-main font-medium">
+                ${escapeHtml(rc.tag || '私房料理')}
+              </span>
+            </div>
+            <button data-del-rc="${rc.id}" class="del-rc-btn text-xs text-ink-sub hover:text-[#b85d5d]">✕</button>
+          </div>
+          <p class="text-xs leading-relaxed text-ink-sub">${escapeHtml(rc.steps)}</p>
+        `;
+
+        card.querySelector('.del-rc-btn').addEventListener('click', () => {
+          recipes = recipes.filter(item => item.id !== rc.id);
+          saveState(STORAGE_KEYS.RECIPES, recipes);
+          renderRecipes();
+          playWaterDropSound();
+        });
+
+        container.appendChild(card);
+      });
+    }
+
+    document.getElementById('openAddRecipeBtn').addEventListener('click', () => {
+      playWaterDropSound();
+      openModal('新增常備食譜筆記', `
+        <div>
+          <label class="block text-xs font-medium text-ink-sub mb-1">料理名稱</label>
+          <input id="newRecipeTitle" type="text" placeholder="例如：味噌豆腐鮭魚湯" class="w-full px-3.5 py-2.5 rounded-xl bg-white border border-gray-200 text-sm" />
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-ink-sub mb-1">火候 / 工具標籤</label>
+          <input id="newRecipeTag" type="text" placeholder="例如：小美調理機 / 10分鐘" class="w-full px-3.5 py-2.5 rounded-xl bg-white border border-gray-200 text-sm" />
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-ink-sub mb-1">關鍵步驟與比例</label>
+          <textarea id="newRecipeSteps" rows="3" placeholder="簡記食材份量與時間..." class="w-full px-3.5 py-2.5 rounded-xl bg-white border border-gray-200 text-sm"></textarea>
+        </div>
+        <button id="saveRecipeBtn" class="w-full py-2.5 rounded-xl bg-[#5c7c7e] text-white font-bold text-sm">
+          儲存食譜
+        </button>
+      `);
+
+      document.getElementById('saveRecipeBtn').addEventListener('click', () => {
+        const title = document.getElementById('newRecipeTitle').value.trim();
+        const tag = document.getElementById('newRecipeTag').value.trim() || '常備料理';
+        const steps = document.getElementById('newRecipeSteps').value.trim();
+        if (title && steps) {
+          recipes.unshift({ id: 'rc_' + Date.now(), title, tag, steps });
+          saveState(STORAGE_KEYS.RECIPES, recipes);
+          renderRecipes();
+          closeModal();
+          playWaterDropSound();
+          showToast('已新增私房食譜小抄');
+        }
+      });
+    });
+
+    renderRecipes();
+
+    // 廚房採買補貨清單
+    function renderGroceries() {
+      const container = document.getElementById('groceryListContainer');
+      container.innerHTML = '';
+
+      groceries.forEach(item => {
+        const row = document.createElement('div');
+        row.className = `glass-card rounded-xl px-3 py-2 flex items-center justify-between gap-2 cursor-pointer ${item.checked ? 'opacity-55' : ''}`;
+        row.innerHTML = `
+          <div class="flex items-center gap-2.5 flex-1 min-w-0">
+            <span class="w-4 h-4 rounded border flex items-center justify-center text-[10px] shrink-0 ${item.checked ? 'bg-[#6b9987] border-[#6b9987] text-white' : 'border-[#7a9e9f]'}">
+              ${item.checked ? '✓' : ''}
+            </span>
+            <span class="text-xs font-medium truncate text-ink-main ${item.checked ? 'line-through' : ''}">
+              ${escapeHtml(item.text)}
+            </span>
+          </div>
+        `;
+
+        row.addEventListener('click', () => {
+          item.checked = !item.checked;
+          saveState(STORAGE_KEYS.GROCERIES, groceries);
+          renderGroceries();
+          playWaterDropSound();
+        });
+
+        container.appendChild(row);
+      });
+    }
+
+    document.getElementById('addGroceryForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const input = document.getElementById('newGroceryInput');
+      const val = input.value.trim();
+      if (!val) return;
+      groceries.unshift({ id: 'gr_' + Date.now(), text: val, checked: false });
+      saveState(STORAGE_KEYS.GROCERIES, groceries);
+      input.value = '';
+      renderGroceries();
+      playWaterDropSound();
+    });
+
+    document.getElementById('clearCheckedGroceriesBtn').addEventListener('click', () => {
+      groceries = groceries.filter(g => !g.checked);
+      saveState(STORAGE_KEYS.GROCERIES, groceries);
+      renderGroceries();
+      playWaterDropSound();
+      showToast('已清除已購食材');
+    });
+
+    renderGroceries();
+
+    /**
+     * =========================================================================
+     * 11. 彈出視窗與安全性輔助函式
+     * =========================================================================
+     */
+    const modalBackdrop = document.getElementById('modalBackdrop');
+    function openModal(title, bodyHtml) {
+      document.getElementById('modalTitle').textContent = title;
+      document.getElementById('modalBody').innerHTML = bodyHtml;
+      modalBackdrop.classList.remove('hidden');
+      modalBackdrop.classList.add('flex');
+    }
+
+    function closeModal() {
+      modalBackdrop.classList.add('hidden');
+      modalBackdrop.classList.remove('flex');
+    }
+
+    document.getElementById('closeModalBtn').addEventListener('click', closeModal);
+    modalBackdrop.addEventListener('click', (e) => {
+      if (e.target === modalBackdrop) closeModal();
+    });
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    // 啟動背景動態山水渲染
+    window.onload = function () {
+      renderLandscape();
+      resizeDrawingCanvas();
+    };
+  </script>
+</body>
+</html>
